@@ -53,7 +53,11 @@ jobs:
         run: dotnet pack CardinalityEstimation/CardinalityEstimation.csproj -c Release-Signed --no-build -o ${{ github.workspace }}/Release/nuget
 
       - name: Push to NuGet
+        if: ${{ success() && github.event_name == 'workflow_dispatch' }}
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: |
           for file in Release/nuget/CardinalityEstimation*.nupkg; do
-            dotnet nuget push -s https://api.nuget.org/v3/index.json -k ${{ secrets.NUGET_API_KEY }} --skip-duplicate "$file"
+            dotnet nuget push -s https://api.nuget.org/v3/index.json -k "$NUGET_API_KEY" --skip-duplicate "$file"
+            echo "Published $(basename "$file")" >> "$GITHUB_STEP_SUMMARY"
           done
