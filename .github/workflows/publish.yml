@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write  # enable GitHub OIDC token issuance for this job
 
 concurrency:
   group: publish-nuget
@@ -52,12 +53,26 @@ jobs:
       - name: Pack (Release-Signed)
         run: dotnet pack CardinalityEstimation/CardinalityEstimation.csproj -c Release-Signed --no-build -o ${{ github.workspace }}/Release/nuget
 
-      - name: Push to NuGet
-        if: ${{ success() && github.event_name == 'workflow_dispatch' }}
-        env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      - name: NuGet login (OIDC → temp API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: contoso-bot # Recommended: use a secret like ${{ secrets.NUGET_USER }} for your nuget.org username (profile name), NOT your email address
+    
+      # Push the package
+      - name: NuGet push
         run: |
           for file in Release/nuget/CardinalityEstimation*.nupkg; do
-            dotnet nuget push -s https://api.nuget.org/v3/index.json -k "$NUGET_API_KEY" --skip-duplicate "$file"
+            dotnet nuget push "$file" -s https://api.nuget.org/v3/index.json --api-key ${{steps.login.outputs.NUGET_API_KEY}}
             echo "Published $(basename "$file")" >> "$GITHUB_STEP_SUMMARY"
           done
+        
+      #- name: Push to NuGet
+      #  if: ${{ success() && github.event_name == 'workflow_dispatch' }}
+      #  env:
+      #    NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      #  run: |
+      #    for file in Release/nuget/CardinalityEstimation*.nupkg; do
+      #      dotnet nuget push -s https://api.nuget.org/v3/index.json -k "$NUGET_API_KEY" --skip-duplicate "$file"
+      #      echo "Published $(basename "$file")" >> "$GITHUB_STEP_SUMMARY"
+      #    done
